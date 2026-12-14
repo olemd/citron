@@ -42,12 +42,25 @@ ARG JOBS
 RUN rake \
     && rm -rf build/citron-native/llama build/citron-native/CMakeFiles
 
+# llama-quantize prepares the Q8_0 DFlash2 drafter (see README). A separate,
+# CPU-only static build keeps it out of the Citron compile's cache.
+FROM tools AS quantize
+WORKDIR /citron
+COPY --from=deps /citron/deps deps
+ARG JOBS
+RUN cmake -S deps/llama.cpp -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+      -DGGML_NATIVE=OFF -DLLAMA_CURL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF \
+      -DLLAMA_BUILD_SERVER=OFF -DLLAMA_BUILD_UI=OFF -DLLAMA_BUILD_APP=OFF \
+    && cmake --build build --parallel ${JOBS:-$(nproc)} --target llama-quantize \
+    && install -s build/bin/llama-quantize /usr/local/bin/
+
 FROM docker.io/library/debian:${DEBIAN}
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ruby ruby-webrick libgomp1 libvulkan1 mesa-vulkan-drivers \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /citron
 COPY --from=build /citron/build build
+COPY --from=quantize /usr/local/bin/llama-quantize /usr/local/bin/
 COPY bin bin
 COPY lib lib
 COPY examples examples
