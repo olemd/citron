@@ -13,7 +13,7 @@ module Citron
       model = GGUF.new(path, shard: shard)
       capacity = context_size || 262_144
       validate_model(model, capacity)
-      vocab = Vocab.open(path, shard)
+      vocab = Vocab.open(path, model.shard_path)
       ids = Vocab.tokens(vocab, sampling.format_prompt(text))
       generate(model, vocab, ids, limit, sampling: sampling, capacity: capacity, draft: draft, langfix: langfix, looped: looped,
                seed: seed, prefill_batch: prefill_batch, gpu_index: gpu_index, start: start,

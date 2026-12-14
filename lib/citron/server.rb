@@ -111,7 +111,7 @@ module Citron
       Generation.validate_model(@model, @capacity)
       @name = model_id || @model.metadata.fetch('general.name', File.basename(path, '.gguf'))
       @draft, @gpu_index = draft, gpu_index
-      @vocab = Vocab.open(path, shard)
+      @vocab = Vocab.open(path, @model.shard_path)
       @end_thinking = Vocab.tokens(@vocab, '</think>').fetch(0)
       # Longest first, the order in which llama.cpp matches them.
       @specials = Vocab.specials(@vocab).sort_by { |_, text, _| -text.bytesize }

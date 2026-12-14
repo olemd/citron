@@ -4,11 +4,14 @@ module Citron
     TYPES = %w[F32 F16 Q4_0 Q4_1 - - Q5_0 Q5_1 Q8_0 Q8_1 Q2_K Q3_K Q4_K Q5_K Q6_K Q8_K IQ2_XXS IQ2_XS IQ3_XXS IQ1_S IQ4_NL IQ3_S IQ2_S IQ4_XS I8 I16 I32 I64 F64 IQ1_M BF16].freeze
     FORMATS = %w[C c S< s< L< l< e C].concat([nil, nil, 'Q<', 'q<', 'E']).freeze
     SIZES = [1, 1, 2, 2, 4, 4, 4, 1, nil, nil, 8, 8, 8].freeze
+    FIRST_SHARD = /-00001-of-00002\.gguf\z/
     attr_reader :tensors, :metadata, :path, :shard_path, :directory_end, :data_offset
 
-    # shard names the second file of a split model when it is not beside the first.
+    # shard_path is the second file of a two-file split: shard, or by default the
+    # -00002-of-00002.gguf file beside a -00001-of-00002.gguf path.
     def initialize(path, shard: nil)
-      @path, @shard_path = path, shard
+      @path = path
+      @shard_path = shard || (path.sub(FIRST_SHARD, '-00002-of-00002.gguf') if path.match?(FIRST_SHARD))
       @metadata = {}
       @tensors = {}
       File.open(path, 'rb') do |file|
