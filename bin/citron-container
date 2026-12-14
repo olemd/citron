@@ -11,7 +11,9 @@ Starts the OpenAI-compatible server (bin/citron --listen) in the $CITRON_IMAGE i
 
   -d, --detach          Run in the background (podman run -d); see podman logs -f NAME
   --name NAME           Container name (default citron)
-  --listen [HOST:]PORT  Host address to publish (default 127.0.0.1:8080; a port alone binds loopback)
+  --listen [HOST:]PORT  Host address to publish (default 127.0.0.1:8080; a port alone binds loopback).
+                        Use --listen 0.0.0.0:8080 (IPv4) or [::]:8080 (IPv6) to accept other machines; the API
+                        has no authentication, so do that only on a trusted network.
 
 Without --model, the IQ3_XXS model and its n-gram shard come from the Hugging Face cache.
 File options (--model, --shard, --draft, --looped) are mounted read-only at their host paths.
@@ -40,6 +42,10 @@ while (($#)); do
   esac
 done
 
+# Rootless podman forwards an IPv6 host address to the container over IPv6, so citron
+# must listen on the matching family inside.
+[[ $publish == \[* ]] && inside='[::]:8080' || inside=0.0.0.0:8080
+
 FILE_OPTIONS=(--model --shard --draft --looped)
 rewrite_file_args FILE_OPTIONS "${citron[@]}"
 default_model_args
@@ -48,4 +54,4 @@ require_image
 [[ ${#detach[@]} -gt 0 ]] && echo "Starting $name; follow with: podman logs -f $name; stop with: podman stop $name" >&2
 exec podman run --rm "${detach[@]}" --name "$name" "${GPU_ARGS[@]}" "${MOUNTS[@]}" \
   -p "$publish:8080" "${EXTRA_ARGS[@]}" "$CITRON_IMAGE" \
-  --listen 0.0.0.0:8080 "${ARGS[@]}"
+  --listen "$inside" "${ARGS[@]}"

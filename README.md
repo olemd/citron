@@ -80,7 +80,7 @@ The `Containerfile` builds Citron on Debian sid (unstable) by default, for the n
 podman build -t citron .
 ```
 
-`bin/citron-container` starts the server in that image. Without `--model`, it uses the IQ3_XXS model and n-gram table from the Hugging Face cache (see the `hf download` command above) and passes `--shard` for you. It mounts the GPU and each model file read-only at its host path. It publishes the API on `127.0.0.1:8080`, because the API has no authentication. Use `--listen [HOST:]PORT` to choose another address, `-d` to run in the background, and any other `bin/citron` option as usual.
+`bin/citron-container` starts the server in that image. Without `--model`, it uses the IQ3_XXS model and n-gram table from the Hugging Face cache (see the `hf download` command above) and passes `--shard` for you. It mounts the GPU and each model file read-only at its host path. It publishes the API on `127.0.0.1:8080`, because the API has no authentication. Use `--listen [HOST:]PORT` to choose another address, such as `--listen 0.0.0.0:8080` to accept connections from other machines on a trusted network. Use `-d` to run in the background, and any other `bin/citron` option as usual.
 
 ```sh
 bin/citron-container -d --draft "$draft_gguf"
