@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Run bin/citron-bench in the citron Podman image, then exit.
+set -euo pipefail
+source "$(dirname "$(realpath "$0")")/../lib/citron/container.sh"
+
+usage() {
+  cat <<EOF
+Usage: $(basename "$0") [ordinary|dflash] [citron-bench options]
+
+Runs bin/citron-bench in the $CITRON_IMAGE image in the foreground and exits when it finishes.
+The mode defaults to ordinary and the prompt to python, the README's 65,024-token benchmark.
+The english and python prompts are fetched and formatted on first use (see benchmark.md).
+
+Without --model, the IQ3_XXS model and its n-gram shard come from the Hugging Face cache.
+File options (--model, --shard, --draft, --prompt, --expect) are mounted read-only at their
+host paths. build/iterate (--label output, default drafters) and build/verifier (prompts) in
+this checkout are mounted into the container.
+Other options go to citron-bench; see: $(basename "$0") --bench-help
+Set CITRON_IMAGE to use another image and CITRON_PODMAN_ARGS to add podman run arguments.
+EOF
+}
+
+# llama.cpp, Strata, and the diagnostics modes need tools the image does not include.
+case ${1:-} in
+  -h|--help) usage; exit 0 ;;
+  --bench-help) require_image; exec podman run --rm --entrypoint /citron/bin/citron-bench "$CITRON_IMAGE" --help ;;
+  ordinary|dflash) ;;
+  -*|'') [[ " $* " == *" --dflash2 "* || " $* " == *" --dflash2="* ]] || set -- ordinary "$@" ;;
+  *) die "unsupported mode $1 in the container; use ordinary or dflash" ;;
+esac
+
+FILE_OPTIONS=(--model --shard --draft --prompt --expect)
+rewrite_file_args FILE_OPTIONS "$@"
+default_model_args
+[[ -n ${HAS[prompt]:-} ]] || ARGS+=(--prompt python)
+require_image
+
+running=$(podman ps -q --filter "ancestor=$CITRON_IMAGE")
+[[ -z $running ]] || die "a $CITRON_IMAGE container is already using the GPU; stop it first (podman ps)"
+
+mkdir -p "$CITRON_ROOT/build/iterate" "$CITRON_ROOT/build/verifier"
+STATE=(-v "$CITRON_ROOT/build/iterate:/citron/build/iterate" -v "$CITRON_ROOT/build/verifier:/citron/build/verifier")
+
+# Fetch and format Strata's frozen English or Python prompt, as in benchmark.md.
+prepare_prompt() {
+  local name=$1 trial=$2 kind suffix=
+  [[ $name == python ]] && kind=code || kind=$name
+  ((trial == 0)) || suffix=-r$trial
+  local dir=$CITRON_ROOT/build/verifier prompt=strata-$kind$suffix.prompt json=$kind-r$trial.json
+  [[ -f $dir/$prompt ]] && return
+  local url=https://raw.githubusercontent.com/nicejunjie/Strata-rdna3/5a2a4d30fcc0d6b32a9b3982a8e0b7393fe77860/benchmarks/prompts/Qwen4
+  echo "Preparing build/verifier/$prompt" >&2
+  curl -fsSL "$url/$kind/65024-r$trial.json" -o "$dir/$json"
+  podman run --rm "${STATE[@]}" --entrypoint ruby "$CITRON_IMAGE" -rjson -I/citron/lib -rcitron/sampling -e '
+    text = JSON.parse(File.read(ARGV.fetch(0))).fetch("text")
+    File.write(ARGV.fetch(1), Citron::Sampling.new(reasoning: "off").format_prompt(text))
+  ' "/citron/build/verifier/$json" "/citron/build/verifier/$prompt"
+}
+prompt= trial=0
+for ((i = 0; i < ${#ARGS[@]}; i++)); do
+  case ${ARGS[i]} in
+    --prompt) prompt=${ARGS[i+1]:-} ;;
+    --prompt=*) prompt=${ARGS[i]#*=} ;;
+    --trial) trial=${ARGS[i+1]:-0} ;;
+    --trial=*) trial=${ARGS[i]#*=} ;;
+  esac
+done
+[[ $trial =~ ^[0-2]$ ]] || die "--trial must be 0, 1 or 2"
+[[ $prompt == english || $prompt == python ]] && prepare_prompt "$prompt" "$trial"
+
+exec podman run --rm --name citron-bench "${GPU_ARGS[@]}" "${MOUNTS[@]}" "${STATE[@]}" \
+  "${EXTRA_ARGS[@]}" --entrypoint /citron/bin/citron-bench "$CITRON_IMAGE" "${ARGS[@]}"

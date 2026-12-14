@@ -53,7 +53,7 @@ Alternatively, download both files into the Hugging Face cache with the `hf` CLI
 hf download ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf
 ```
 
-The n-gram table keeps its own name in an `ngram/` folder there, so pass it to Citron with `--shard`.
+The n-gram table keeps its own name in an `ngram/` folder there, so pass it to Citron with `--shard` (`bin/citron-container` finds both files and does this for you).
 
 ### DFlash2 Drafter
 
@@ -71,6 +71,31 @@ Add `--draft "$draft_gguf"` to the `bin/citron` command to enable DFlash2.
 ### Images
 
 To accept images, download the [vision projector (903 MB)](https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/resolve/main/mmproj-Qwen4-35B-A3B-BF16.gguf) and pass its path with `--mmproj /path/to/mmproj-Qwen4-35B-A3B-BF16.gguf`. Chat messages can then include images as `image_url` parts with base64 data URLs. Citron encodes each image on the CPU with llama.cpp’s mtmd, which maps the projector (about 0.9 GB) from the file, so the system can reclaim its pages between images.
+
+### Building with Podman
+
+The `Containerfile` builds Citron on Debian sid (unstable) by default, for the newest Mesa and Vulkan libraries, and needs only Podman on the host (and curl, for the benchmark prompts). Build from the git checkout; the build fetches the submodules, the LangFix weights and the chat UI when they are missing.
+
+```sh
+podman build -t citron .
+```
+
+`bin/citron-container` starts the server in that image. Without `--model`, it uses the IQ3_XXS model and n-gram table from the Hugging Face cache (see the `hf download` command above) and passes `--shard` for you. It mounts the GPU and each model file read-only at its host path. It publishes the API on `127.0.0.1:8080`, because the API has no authentication. Use `--listen [HOST:]PORT` to choose another address, `-d` to run in the background, and any other `bin/citron` option as usual.
+
+```sh
+bin/citron-container -d --draft "$draft_gguf"
+podman logs -f citron
+podman stop citron
+```
+
+`bin/citron-container-bench` runs `bin/citron-bench` in the image and exits when it finishes. It defaults to the `ordinary` mode with the README's frozen `python` prompt, which it downloads and formats on first use. Pass `dflash --draft "$draft_gguf"` or other `citron-bench` options as usual. The container supports only the `ordinary` and `dflash` modes. `--label` output goes to `build/iterate/` in the checkout.
+
+```sh
+bin/citron-container-bench
+bin/citron-container-bench dflash --draft "$draft_gguf" --prompt english --label iq3-english-dflash
+```
+
+Both scripts use `--device /dev/dri`, `--group-add keep-groups` (to keep your `render` and `video` groups with rootless Podman) and `--security-opt label=disable` (so SELinux hosts need no relabeling). Set `CITRON_IMAGE` to use another image and `CITRON_PODMAN_ARGS` to add `podman run` arguments. The image uses Debian's Mesa RADV driver, whose version may differ from the one behind the published benchmarks. If sid breaks the build, use stable with `podman build --build-arg DEBIAN=trixie -t citron .`
 
 ### Fixing Language Mixtures
 

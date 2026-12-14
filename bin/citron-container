@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Run the Citron server in the citron Podman image with the GPU and model files mounted.
+set -euo pipefail
+source "$(dirname "$(realpath "$0")")/../lib/citron/container.sh"
+
+usage() {
+  cat <<EOF
+Usage: $(basename "$0") [-d] [--name NAME] [--listen [HOST:]PORT] [citron options]
+
+Starts the OpenAI-compatible server (bin/citron --listen) in the $CITRON_IMAGE image.
+
+  -d, --detach          Run in the background (podman run -d); see podman logs -f NAME
+  --name NAME           Container name (default citron)
+  --listen [HOST:]PORT  Host address to publish (default 127.0.0.1:8080; a port alone binds loopback)
+
+Without --model, the IQ3_XXS model and its n-gram shard come from the Hugging Face cache.
+File options (--model, --shard, --draft, --looped) are mounted read-only at their host paths.
+Other options go to citron; see: podman run --rm $CITRON_IMAGE --help
+Set CITRON_IMAGE to use another image and CITRON_PODMAN_ARGS to add podman run arguments.
+EOF
+}
+
+detach=() name=citron publish=127.0.0.1:8080 citron=()
+while (($#)); do
+  case $1 in
+    -h|--help) usage; exit 0 ;;
+    -d|--detach) detach=(-d); shift ;;
+    --name) (($# > 1)) || die "--name requires a value"; name=$2; shift 2 ;;
+    --name=*) name=${1#*=}; shift ;;
+    --listen|--listen=*)
+      if [[ $1 == *=* ]]; then endpoint=${1#*=}; shift
+      else endpoint=${2:-}; shift; [[ -n $endpoint && $endpoint != -* ]] && shift || endpoint=8080
+      fi
+      case $endpoint in
+        *[!0-9]*:[0-9]*) publish=$endpoint ;;
+        [0-9]*) [[ $endpoint == *[!0-9]* ]] && die "invalid --listen $endpoint"; publish=127.0.0.1:$endpoint ;;
+        *) die "expected --listen PORT or HOST:PORT" ;;
+      esac ;;
+    *) citron+=("$1"); shift ;;
+  esac
+done
+
+FILE_OPTIONS=(--model --shard --draft --looped)
+rewrite_file_args FILE_OPTIONS "${citron[@]}"
+default_model_args
+require_image
+
+[[ ${#detach[@]} -gt 0 ]] && echo "Starting $name; follow with: podman logs -f $name; stop with: podman stop $name" >&2
+exec podman run --rm "${detach[@]}" --name "$name" "${GPU_ARGS[@]}" "${MOUNTS[@]}" \
+  -p "$publish:8080" "${EXTRA_ARGS[@]}" "$CITRON_IMAGE" \
+  --listen 0.0.0.0:8080 "${ARGS[@]}"
