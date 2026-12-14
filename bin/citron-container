@@ -30,14 +30,15 @@ while (($#)); do
     --name) (($# > 1)) || die "--name requires a value"; name=$2; shift 2 ;;
     --name=*) name=${1#*=}; shift ;;
     --listen|--listen=*)
+      # Like bin/citron: the value is optional, and a port alone binds loopback.
       if [[ $1 == *=* ]]; then endpoint=${1#*=}; shift
-      else endpoint=${2:-}; shift; [[ -n $endpoint && $endpoint != -* ]] && shift || endpoint=8080
+      elif [[ ${2:-} && $2 != -* ]]; then endpoint=$2; shift 2
+      else endpoint=8080; shift
       fi
-      case $endpoint in
-        *[!0-9]*:[0-9]*) publish=$endpoint ;;
-        [0-9]*) [[ $endpoint == *[!0-9]* ]] && die "invalid --listen $endpoint"; publish=127.0.0.1:$endpoint ;;
-        *) die "expected --listen PORT or HOST:PORT" ;;
-      esac ;;
+      if [[ $endpoint =~ ^[0-9]+$ ]]; then publish=127.0.0.1:$endpoint
+      elif [[ $endpoint =~ .:[0-9]+$ ]]; then publish=$endpoint
+      else die "expected --listen PORT or HOST:PORT"
+      fi ;;
     *) citron+=("$1"); shift ;;
   esac
 done
@@ -47,7 +48,7 @@ done
 [[ $publish == \[* ]] && inside='[::]:8080' || inside=0.0.0.0:8080
 
 FILE_OPTIONS=(--model --shard --draft --looped)
-rewrite_file_args FILE_OPTIONS "${citron[@]}"
+rewrite_file_args "${citron[@]}"
 default_model_args
 require_image
 

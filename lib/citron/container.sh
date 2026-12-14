@@ -29,11 +29,11 @@ hf_snapshot() {
 MOUNTS=()
 declare -A MOUNTED=()
 mount_dir() {
-  local dir=$1 mode=${2:-ro}
+  local dir=$1
   [[ $dir == / ]] && die "refusing to mount / into the container"
   [[ -n ${MOUNTED[$dir]:-} ]] && return
   MOUNTED[$dir]=1
-  MOUNTS+=(-v "$dir:$dir:$mode")
+  MOUNTS+=(-v "$dir:$dir:ro")
 }
 
 # Mount the directory of FILE and of every link in its symlink chain (the Hugging Face
@@ -42,13 +42,12 @@ mount_dir() {
 mount_file() {
   local file=$1
   [[ -f $file ]] || die "file not found: $file"
-  local abs hop target hops=0
+  local abs hop target
   abs=$(realpath -s -- "$file")
   hop=$abs
   while :; do
     mount_dir "$(dirname "$hop")"
     [[ -L $hop ]] || break
-    ((++hops <= 40)) || die "too many symlinks: $file"
     target=$(readlink -- "$hop")
     [[ $target == /* ]] || target=$(dirname "$hop")/$target
     hop=$(realpath -s -- "$target")
@@ -57,13 +56,11 @@ mount_file() {
   REPLY=$abs
 }
 
-# Copy the arguments into ARGS, making the values of the options named in FILE_OPTIONS
-# absolute, mounted paths. HAS[name] is set for each option seen (e.g. HAS[model]).
+# Copy the arguments into ARGS, making the values of the options listed in the caller's
+# FILE_OPTIONS absolute, mounted paths. HAS[name] is set for each option seen (e.g. HAS[model]).
 declare -A HAS=()
 ARGS=()
 rewrite_file_args() {
-  local -n file_options=$1
-  shift
   ARGS=()
   while (($#)); do
     local arg=$1 name value
@@ -74,8 +71,8 @@ rewrite_file_args() {
       name=$arg; value=
     fi
     HAS[${name#--}]=1
-    if [[ " ${file_options[*]} " == *" $name "* ]]; then
-      if [[ -z $value && $arg != *=* ]]; then
+    if [[ " ${FILE_OPTIONS[*]} " == *" $name "* ]]; then
+      if [[ $arg != *=* ]]; then
         (($#)) || die "$name requires a value"
         value=$1; shift
       fi

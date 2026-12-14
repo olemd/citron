@@ -1,3 +1,6 @@
+# The deps stage fetches the submodules and LFS weights itself.
 /build/
+/deps/
+/.git/lfs/
 *.gguf
 *.safetensors

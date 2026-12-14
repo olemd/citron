@@ -38,6 +38,7 @@ COPY ext ext
 COPY src src
 COPY shaders shaders
 ARG JOBS
+# The extension links llama.cpp statically, so its object tree is not needed at run time.
 RUN rake \
     && rm -rf build/citron-native/llama build/citron-native/CMakeFiles
 
