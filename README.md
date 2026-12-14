@@ -108,6 +108,31 @@ podman run --rm --security-opt label=disable -v "$hub:$hub:ro" -v "$PWD/build/it
 
 Both scripts use `--device /dev/dri`, `--group-add keep-groups` (to keep your `render` and `video` groups with rootless Podman) and `--security-opt label=disable` (so SELinux hosts need no relabeling). Set `CITRON_IMAGE` to use another image and `CITRON_PODMAN_ARGS` to add `podman run` arguments. The image uses Debian's Mesa RADV driver, whose version may differ from the one behind the published benchmarks. If sid breaks the build, use stable with `podman build --build-arg DEBIAN=trixie -t citron .`
 
+#### Example: Podman on a Ryzen 5 3600X with an RX 7900 XTX
+
+At commit `12eb86a`, `bin/citron-container-bench` gave the following medians of three runs (tokens/s) with the frozen 65,024-token prompts in the default 256K window.
+
+| Workload | Prefill | Decode | Prefill (DFlash2) | Decode (DFlash2) | DFlash2 tokens/round |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| English | 4,729.9 | 193.00 | 4,730.7 | 242.83 | 2.41 |
+| Python | 4,730.8 | 163.73 | 4,732.6 | 315.03 | 3.59 |
+
+- Host: AMD Ryzen 5 3600X (6 cores, 12 threads), 64 GB RAM, Debian 13 with kernel 7.2.12, rootless Podman 5.4.2 (netavark, pasta, cgroup v2).
+- GPU: Radeon RX 7900 XTX (24 GiB, VBIOS 113-31XFSHBS1-L03) on PCIe 4.0 x16, default power profile.
+- Image: Debian sid with Mesa 26.3.2 (RADV), Vulkan loader 1.4.363, Ruby 3.3.14 and GCC 16.2.
+- Workload: Strata's trial-zero `english` and `python` prompts, a 262,144-token context, greedy decoding, 256 output tokens and the automatic prefill batch of 4,096. The ordinary target allocated 16.47 GiB of device arenas, including 13.06 GiB of weights.
+- DFlash2: the Q8_0 drafter with BF16 selector tables converted in the container as above, with the default adaptive verification.
+- Runs: three rounds of English ordinary, English DFlash2, Python ordinary and Python DFlash2, one process each. Prefill varied by less than 0.5%. Ordinary decode ranged from 166.1 to 195.0 (English) and 163.6 to 177.7 (Python), and DFlash2 decode from 237.7 to 246.9 and 296.3 to 326.1.
+
+```sh
+for run in 1 2 3; do
+  for prompt in english python; do
+    bin/citron-container-bench ordinary --prompt $prompt --context-size 262144 --label podman-$prompt-ordinary-$run
+    bin/citron-container-bench dflash --prompt $prompt --context-size 262144 --label podman-$prompt-dflash-$run
+  done
+done
+```
+
 ### Fixing Language Mixtures
 
 Use `--langfix` to reduce unintended language switching in the answer. Citron skips the correction inside `<think>…</think>`. [Qwen4 LangFix](https://github.com/yi-sudo/qwen4-langfix)
