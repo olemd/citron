@@ -102,6 +102,12 @@ default_model_args() {
   fi
 }
 
+# The Q8_0 DFlash2 drafter, where the README's conversion writes it and citron-bench looks.
+CITRON_DRAFT=build/iterate/draft-q8.gguf
+draft_missing() {
+  echo "$(basename "$0"): no DFlash2 drafter at $CITRON_DRAFT; see \"Building with Podman\" in README.md" >&2
+}
+
 # GPU access: the render nodes, the caller's render/video groups (rootless), and no SELinux
 # relabeling so large model directories can be mounted without :z.
 GPU_ARGS=(--device /dev/dri --group-add keep-groups --security-opt label=disable)

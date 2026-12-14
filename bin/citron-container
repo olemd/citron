@@ -11,22 +11,25 @@ Starts the OpenAI-compatible server (bin/citron --listen) in the $CITRON_IMAGE i
 
   -d, --detach          Run in the background (podman run -d); see podman logs -f NAME
   --name NAME           Container name (default citron)
+  --no-draft            Do not use the DFlash2 drafter at build/iterate/draft-q8.gguf
   --listen [HOST:]PORT  Host address to publish (default 127.0.0.1:8080; a port alone binds loopback).
                         Use --listen 0.0.0.0:8080 (IPv4) or [::]:8080 (IPv6) to accept other machines; the API
                         has no authentication, so do that only on a trusted network.
 
 Without --model, the IQ3_XXS model and its n-gram shard come from the Hugging Face cache.
+Without --draft, the DFlash2 drafter at build/iterate/draft-q8.gguf is used when present.
 File options (--model, --shard, --draft, --looped) are mounted read-only at their host paths.
 Other options go to citron; see: podman run --rm $CITRON_IMAGE --help
 Set CITRON_IMAGE to use another image and CITRON_PODMAN_ARGS to add podman run arguments.
 EOF
 }
 
-detach=() name=citron publish=127.0.0.1:8080 citron=()
+detach=() name=citron publish=127.0.0.1:8080 citron=() use_draft=1
 while (($#)); do
   case $1 in
     -h|--help) usage; exit 0 ;;
     -d|--detach) detach=(-d); shift ;;
+    --no-draft) use_draft=; shift ;;
     --name) (($# > 1)) || die "--name requires a value"; name=$2; shift 2 ;;
     --name=*) name=${1#*=}; shift ;;
     --listen|--listen=*)
@@ -50,6 +53,16 @@ done
 FILE_OPTIONS=(--model --shard --draft --looped)
 rewrite_file_args "${citron[@]}"
 default_model_args
+if [[ -z ${HAS[draft]:-} && $use_draft ]]; then
+  if [[ -f $CITRON_ROOT/$CITRON_DRAFT ]]; then
+    mount_file "$CITRON_ROOT/$CITRON_DRAFT"
+    ARGS+=(--draft "$REPLY")
+    echo "Using the DFlash2 drafter at $CITRON_DRAFT (--no-draft to disable)" >&2
+  else
+    draft_missing
+    echo "Running without speculative decoding." >&2
+  fi
+fi
 require_image
 
 [[ ${#detach[@]} -gt 0 ]] && echo "Starting $name; follow with: podman logs -f $name; stop with: podman stop $name" >&2

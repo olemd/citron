@@ -61,15 +61,21 @@ prepare_prompt() {
     File.write(ARGV.fetch(1), Citron::Sampling.new(reasoning: "off").format_prompt(text))
   ' "/citron/build/verifier/$json" "/citron/build/verifier/$prompt"
 }
-prompt= trial=0
+prompt= trial=0 dflash=
+[[ ${ARGS[0]} == dflash ]] && dflash=1
 for ((i = 0; i < ${#ARGS[@]}; i++)); do
   case ${ARGS[i]} in
     --prompt) prompt=${ARGS[i+1]:-} ;;
     --trial) trial=${ARGS[i+1]:-0} ;;
     --trial=*) trial=${ARGS[i]#*=} ;;
+    --dflash2) [[ ${ARGS[i+1]:-} == off ]] || dflash=1 ;;
+    --dflash2=*) [[ ${ARGS[i]#*=} == off ]] || dflash=1 ;;
   esac
 done
 [[ $trial =~ ^[0-2]$ ]] || die "--trial must be 0, 1 or 2"
+if [[ $dflash && -z ${HAS[draft]:-} && ! -f $CITRON_ROOT/$CITRON_DRAFT ]]; then
+  draft_missing; exit 1
+fi
 [[ $prompt == english || $prompt == python ]] && prepare_prompt "$prompt" "$trial"
 
 exec podman run --rm --name citron-bench "${GPU_ARGS[@]}" "${MOUNTS[@]}" "${STATE[@]}" \

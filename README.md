@@ -95,7 +95,7 @@ bin/citron-container-bench
 bin/citron-container-bench dflash --prompt english --label iq3-english-dflash
 ```
 
-For DFlash2, download the drafter as above and convert it with the `llama-quantize` included in the image. `bin/citron-bench` looks for the result at `build/iterate/draft-q8.gguf`, so `bin/citron-container-bench dflash` finds it without `--draft`.
+For DFlash2, download the drafter as above and convert it with the `llama-quantize` included in the image. Both scripts look for the result at `build/iterate/draft-q8.gguf`. `bin/citron-container` uses it whenever it is present (`--no-draft` to disable) and says so when it is missing, and `bin/citron-container-bench dflash` needs no `--draft`.
 
 ```sh
 hf download gufo-org/Qwen4-35B-A3B-DFlash2-GGUF Qwen4-35B-A3B-DFlash2-BF16.gguf --revision 66d7eb473e4a26ce6331e7cf78a2551b439e341a
@@ -104,7 +104,6 @@ bf16=$hub/models--gufo-org--Qwen4-35B-A3B-DFlash2-GGUF/snapshots/66d7eb473e4a26c
 mkdir -p build/iterate
 podman run --rm --security-opt label=disable -v "$hub:$hub:ro" -v "$PWD/build/iterate:/out" \
   --entrypoint llama-quantize citron --tensor-type 'selector_.*=bf16' "$bf16" /out/draft-q8.gguf q8_0
-bin/citron-container -d --draft build/iterate/draft-q8.gguf
 ```
 
 Both scripts use `--device /dev/dri`, `--group-add keep-groups` (to keep your `render` and `video` groups with rootless Podman) and `--security-opt label=disable` (so SELinux hosts need no relabeling). Set `CITRON_IMAGE` to use another image and `CITRON_PODMAN_ARGS` to add `podman run` arguments. The image uses Debian's Mesa RADV driver, whose version may differ from the one behind the published benchmarks. If sid breaks the build, use stable with `podman build --build-arg DEBIAN=trixie -t citron .`

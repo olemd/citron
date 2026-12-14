@@ -58,6 +58,8 @@ FROM docker.io/library/debian:${DEBIAN}
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ruby ruby-webrick libgomp1 libvulkan1 mesa-vulkan-drivers \
     && rm -rf /var/lib/apt/lists/*
+# citron-bench reads llama.cpp's UTF-8 logs back; without a locale Ruby assumes US-ASCII.
+ENV LANG=C.UTF-8
 WORKDIR /citron
 COPY --from=build /citron/build build
 COPY --from=quantize /usr/local/bin/llama-quantize /usr/local/bin/
