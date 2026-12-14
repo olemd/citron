@@ -5,15 +5,15 @@ module Citron
   module Generation
     extend self
 
-    def run(path, prompt, limit=nil, context_size: nil, gpu_index: nil, draft: nil, langfix: false, looped: nil, sampling: nil,
+    def run(path, prompt, limit=nil, shard: nil, context_size: nil, gpu_index: nil, draft: nil, langfix: false, looped: nil, sampling: nil,
             seed: draft ? 42 : 1, prefill_batch: nil, dflash2_confidence: nil, dflash2_width: nil, dflash2_adaptive: nil, **sampling_options)
       text = prompt.respond_to?(:read) ? prompt.read : File.binread(prompt)
       sampling ||= Sampling.for_prompt(text, draft: draft, **sampling_options)
       start = clock
-      model = GGUF.new(path)
+      model = GGUF.new(path, shard: shard)
       capacity = context_size || 262_144
       validate_model(model, capacity)
-      vocab = Vocab.open(path)
+      vocab = Vocab.open(path, shard)
       ids = Vocab.tokens(vocab, sampling.format_prompt(text))
       generate(model, vocab, ids, limit, sampling: sampling, capacity: capacity, draft: draft, langfix: langfix, looped: looped,
                seed: seed, prefill_batch: prefill_batch, gpu_index: gpu_index, start: start,

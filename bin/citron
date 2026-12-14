@@ -4,6 +4,7 @@ require 'optparse'
 require_relative '../lib/citron/sampling'
 
 model = nil
+shard = nil
 limit = nil
 context_size = 262_144
 gpu_index = nil
@@ -34,6 +35,7 @@ parser = OptionParser.new do |opts|
     end
   end
   opts.on('--model PATH', 'Target GGUF (first shard, required)') { |path| model = path }
+  opts.on('--shard PATH', 'Second GGUF shard (default: -00002-of-00002.gguf beside --model)') { |path| shard = path }
   opts.on('--context-size N', Integer, 'Context capacity in tokens (default 262144)') { |n| context_size = n }
   opts.on('--gpu INDEX', Integer, 'Vulkan GPU index (default: an RX 7900 XTX, else another RDNA3 Radeon)') do |index|
     raise OptionParser::InvalidArgument, 'GPU index must be nonnegative' if index.negative?
@@ -90,19 +92,20 @@ abort "missing required option: --model PATH\n#{parser}" unless model
 abort parser.to_s unless ARGV.empty?
 abort '--max-output-tokens must be positive' if limit && !limit.positive?
 abort '--context-size must be positive' unless context_size.positive?
+abort 'shard file not found' if shard && !File.file?(shard)
 
 begin
   if listen
     abort 'Stdin generation options cannot be used with --listen' unless generation_options.empty?
     abort 'draft file not found' if draft && !File.file?(draft)
     require_relative '../lib/citron/server'
-    Citron::Server.listen(model, context_size: context_size, gpu_index: gpu_index, draft: draft, looped: looped, langfix: langfix, max_output_tokens: limit, **request_defaults, **server_options) do |server|
+    Citron::Server.listen(model, shard: shard, context_size: context_size, gpu_index: gpu_index, draft: draft, looped: looped, langfix: langfix, max_output_tokens: limit, **request_defaults, **server_options) do |server|
       %w[INT TERM].each { |signal| trap(signal) { server.shutdown } }
     end
   else
     abort 'Server options require --listen' unless server_options.empty?
     require_relative '../lib/citron'
-    Citron::Generation.run(model, $stdin.binmode, limit, context_size: context_size, gpu_index: gpu_index,
+    Citron::Generation.run(model, $stdin.binmode, limit, shard: shard, context_size: context_size, gpu_index: gpu_index,
                            draft: draft, looped: looped, langfix: langfix, **request_defaults, **generation_options)
   end
 rescue Interrupt

@@ -1112,7 +1112,7 @@ module Citron
     def initialize(model)
       @embedding = model.tensors.fetch('token_embd.weight')
       @copies = model.metadata.fetch('qwen4exp.hyper_connection.count')
-      shard_path = model.path.sub(/-00001-of-00002\.gguf\z/, '-00002-of-00002.gguf')
+      shard_path = model.shard_path || model.path.sub(/-00001-of-00002\.gguf\z/, '-00002-of-00002.gguf')
       shard = GGUF.new(shard_path)
       raise 'expected second Qwen4 shard' unless shard.metadata['split.no'] == 1
       @table = shard.tensors.fetch('per_layer_token_embd.weight')

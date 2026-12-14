@@ -30,12 +30,17 @@ static const struct llama_vocab *vocabulary(VALUE value) {
     return llama_model_get_vocab(model);
 }
 
-static VALUE vocab_open(VALUE self, VALUE path) {
+/* Vocab.open(path, shard = nil): llama.cpp looks for the -00002-of-00002 file beside
+ * path unless the second shard is named explicitly. */
+static VALUE vocab_open(int argc, VALUE *argv, VALUE self) {
+    VALUE path, shard;
+    rb_scan_args(argc, argv, "11", &path, &shard);
     struct llama_model_params params = llama_model_default_params();
     params.vocab_only = true;
     struct llama_model **model;
+    const char *paths[2] = {StringValueCStr(path), NIL_P(shard) ? NULL : StringValueCStr(shard)};
     VALUE result = TypedData_Make_Struct(vocab_class, struct llama_model *, &model_type, model);
-    *model = llama_model_load_from_file(StringValueCStr(path), params);
+    *model = paths[1] ? llama_model_load_from_splits(paths, 2, params) : llama_model_load_from_file(paths[0], params);
     if (!*model) rb_raise(rb_eIOError, "could not open vocabulary");
     return result;
 }
@@ -108,7 +113,7 @@ void citron_init_vocab(VALUE citron) {
     VALUE mod = rb_define_module_under(citron, "Vocab");
     vocab_class = rb_define_class_under(mod, "Model", rb_cObject);
     rb_undef_alloc_func(vocab_class);
-    rb_define_singleton_method(mod, "open", vocab_open, 1);
+    rb_define_singleton_method(mod, "open", vocab_open, -1);
     rb_define_singleton_method(mod, "close", vocab_close, 1);
     rb_define_singleton_method(mod, "tokens", tokens, -1);
     rb_define_singleton_method(mod, "specials", specials, 1);
