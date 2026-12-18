@@ -87,9 +87,25 @@ rewrite_file_args() {
   done
 }
 
+# Without --shard, Citron looks for -00002-of-00002.gguf beside --model; mount that file (and
+# its symlink chain) too, since it may live elsewhere, as in the Hugging Face cache.
+mount_inferred_shard() {
+  [[ -n ${HAS[shard]:-} ]] && return
+  local i model second
+  for ((i = 0; i < ${#ARGS[@]} - 1; i++)); do
+    [[ ${ARGS[i]} == --model ]] && model=${ARGS[i + 1]}
+  done
+  [[ -n ${model:-} && $model == *-00001-of-00002.gguf ]] || return 0
+  second=${model%-00001-of-00002.gguf}-00002-of-00002.gguf
+  if [[ -f $second ]]; then mount_file "$second"; fi
+}
+
 # Add --model and --shard from the Hugging Face cache unless --model was given.
 default_model_args() {
-  [[ -n ${HAS[model]:-} ]] && return
+  if [[ -n ${HAS[model]:-} ]]; then
+    mount_inferred_shard
+    return
+  fi
   local snapshot
   snapshot=$(hf_snapshot) ||
     die "no --model given and $CITRON_HF_REPO is not in the Hugging Face cache; download it with:
